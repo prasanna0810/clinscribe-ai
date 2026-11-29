@@ -17,17 +17,20 @@ ClinScribe AI helps radiologists and pathologists move from clinical voice dicta
 
 ---
 
-## 1. Quick Start (One-Command Docker)
+## 1. Quick Start (One-Command Self-Contained Docker)
 
-No `.env` file, API key, or AI model download is required.
+No `.env` file, API key, or host AI installation is required — **React UI, FastAPI, SQLite, `faster-whisper`, and embedded `Ollama (qwen2.5:3b-instruct)`** all run automatically inside one Docker container.
 
 ```bash
+git clone https://github.com/prasanna0810/clinscribe-ai.git
+cd clinscribe-ai
 docker compose up --build
 ```
 
 Open **[http://localhost:3000](http://localhost:3000)** in your browser.
 
-- Starts **completely blank** by default (`SEED_DEMO_DATA=false`)—zero pre-populated patients, cases, or reports—with all 10 Radiology/Pathology templates and 4 clinician/admin roles ready to use immediately. Set `SEED_DEMO_DATA=true` if you want to load synthetic demo records.
+- Starts **completely blank** (zero sample doctors, patients, cases, or reports) with a clean first-time clinician setup screen, **Log Out / New User** switching, and all 10 Radiology & Pathology templates ready immediately.
+- On the very first startup, `qwen2.5:3b-instruct` (~1.9 GB) pulls automatically in the background into the persistent `clinscribe_data` volume (and `faster-whisper` caches on first transcription). Check **Settings & AI → AI Model Configuration → Check Health** to confirm both models are ready.
 
 ### Local Development (Without Docker)
 

@@ -1,0 +1,27 @@
+services:
+  clinscribe:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INSTALL_AI: "false"
+    ports:
+      - "3000:8000"
+    environment:
+      APP_MODE: demo
+      DATABASE_URL: sqlite:///./data/clinscribe.db
+      SEED_DEMO_DATA: "false"
+      ALLOW_MODE_SWITCH: "true"
+      CORS_ORIGINS: http://localhost:3000,http://localhost:8000
+    volumes:
+      - clinscribe_data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+volumes:
+  clinscribe_data:

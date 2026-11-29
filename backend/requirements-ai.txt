@@ -1,3 +1,4 @@
-# Optional local speech-to-text dependencies (NOT required for Demo Mode or Render build)
+# Local speech-to-text dependencies (faster-whisper)
 faster-whisper==1.1.0
+av<14
 requests>=2.32.0

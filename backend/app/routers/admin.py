@@ -136,12 +136,17 @@ class BootstrapIn(BaseModel):
 
 @router.post("/users/bootstrap", status_code=201)
 def bootstrap_first_user(body: BootstrapIn, db: Session = Depends(get_db)):
-    """Create the very first clinician/admin profile on a blank installation."""
-    if db.scalar(select(models.User.id).limit(1)) is not None:
-        raise HTTPException(409, "Workstation is already initialized. Use Settings -> Users to add more profiles.")
+    """Create a clinician/admin profile (first-time setup or new user registration)."""
     if body.role not in ROLES:
         raise HTTPException(422, "Invalid role")
-    email = body.email.strip() or f"{re.sub(r'[^a-z0-9]+', '.', body.name.lower()).strip('.')}@clinscribe.local"
+    base_slug = re.sub(r"[^a-z0-9]+", ".", body.name.lower()).strip(".") or "clinician"
+    email = body.email.strip()
+    if not email or email == "clinician@local.host":
+        email = f"{base_slug}@clinscribe.local"
+    n = 2
+    while db.scalar(select(models.User).where(models.User.email == email)):
+        email = f"{base_slug}{n}@clinscribe.local"
+        n += 1
     user = models.User(
         name=body.name.strip(), email=email, role=body.role, department=body.department,
         qualification=body.qualification.strip(), registration_no=body.registration_no.strip(), active=True,
@@ -150,7 +155,7 @@ def bootstrap_first_user(body: BootstrapIn, db: Session = Depends(get_db)):
     db.flush()
     if body.centre_name.strip():
         save_app_settings(db, {"centre_name": body.centre_name.strip()})
-    audit(db, user, "system.setup", "user", user.id, f"Initialized workstation as {user.name} ({user.role})")
+    audit(db, user, "user.register", "user", user.id, f"Registered {user.name} ({user.role})")
     db.commit()
     return serialize_user(user)
 

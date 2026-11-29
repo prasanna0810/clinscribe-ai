@@ -13,7 +13,7 @@ import { ReportReview } from './pages/ReportReview'
 import { Settings } from './pages/Settings'
 
 function AppShell() {
-  const { usersLoaded, users, newReportOpen, setNewReportOpen } = useApp()
+  const { usersLoaded, users, currentUser, newReportOpen, setNewReportOpen } = useApp()
   const location = useLocation()
 
   if (!usersLoaded) {
@@ -28,11 +28,16 @@ function AppShell() {
     return <LandingPage />
   }
 
+  if (location.pathname === '/login' || location.pathname === '/setup') {
+    return <SetupProfile />
+  }
+
   if (users.length === 0) {
-    if (location.pathname === '/setup') {
-      return <SetupProfile />
-    }
     return <LandingPage />
+  }
+
+  if (!currentUser) {
+    return <SetupProfile />
   }
 
   return (

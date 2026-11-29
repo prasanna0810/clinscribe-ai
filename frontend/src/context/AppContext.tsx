@@ -13,6 +13,7 @@ interface AppContextValue {
   usersLoaded: boolean
   currentUser: User | null
   setCurrentUser: (u: User) => void
+  logout: () => void
   aiStatus: AIStatus | null
   refreshAiStatus: () => Promise<void>
   department: '' | 'radiology' | 'pathology'
@@ -49,6 +50,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCurrentUserState(u)
     try {
       sessionStorage.setItem('clinscribe_user_id', String(u.id))
+      sessionStorage.removeItem('clinscribe_logged_out')
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  const logout = useCallback(() => {
+    setApiUserId(null)
+    setCurrentUserState(null)
+    try {
+      sessionStorage.removeItem('clinscribe_user_id')
+      sessionStorage.setItem('clinscribe_logged_out', '1')
     } catch {
       // ignore
     }
@@ -58,6 +71,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const list = await api.listUsers()
       setUsers(list)
+      const isLoggedOut = sessionStorage.getItem('clinscribe_logged_out') === '1'
+      if (isLoggedOut) {
+        setApiUserId(null)
+        setCurrentUserState(null)
+        return
+      }
       const savedId = Number(sessionStorage.getItem('clinscribe_user_id') || '0')
       const chosen =
         list.find((u) => u.id === savedId && u.active) ||
@@ -103,6 +122,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         usersLoaded,
         currentUser,
         setCurrentUser,
+        logout,
         aiStatus,
         refreshAiStatus,
         department,

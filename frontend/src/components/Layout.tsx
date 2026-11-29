@@ -6,6 +6,7 @@ import {
   BookOpen,
   CheckSquare,
   LayoutDashboard,
+  LogOut,
   Menu,
   Mic,
   Plus,
@@ -44,7 +45,7 @@ const PAGE_TITLES: Record<string, string> = {
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { users, currentUser, setCurrentUser, aiStatus, department, setDepartment, openNewReport } = useApp()
+  const { users, currentUser, setCurrentUser, logout, aiStatus, department, setDepartment, openNewReport } = useApp()
   const [globalSearch, setGlobalSearch] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const location = useLocation()
@@ -209,30 +210,45 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
             <GlobalVoiceAssistant />
 
-            {currentUser &&
-              (activeUsers.length > 1 ? (
-                <select
-                  aria-label="Active clinician profile"
-                  className="input py-1 text-xs w-auto max-w-[190px] font-medium"
-                  value={currentUser.id}
-                  onChange={(e) => {
-                    const found = activeUsers.find((u) => u.id === Number(e.target.value))
-                    if (found) setCurrentUser(found)
+            {currentUser && (
+              <div className="flex items-center gap-1.5">
+                {activeUsers.length > 1 ? (
+                  <select
+                    aria-label="Active clinician profile"
+                    className="input py-1 text-xs w-auto max-w-[180px] font-medium"
+                    value={currentUser.id}
+                    onChange={(e) => {
+                      const found = activeUsers.find((u) => u.id === Number(e.target.value))
+                      if (found) setCurrentUser(found)
+                    }}
+                  >
+                    {activeUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} ({u.role})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E3E8ED] bg-[#FAFBFD] text-xs font-medium text-[#182633]">
+                    <UserIcon className="w-3.5 h-3.5 text-[#167B80]" />
+                    <span>{currentUser.name}</span>
+                    <span className="text-[10px] text-[#64748B] capitalize">({currentUser.role})</span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout()
+                    navigate('/login')
                   }}
+                  className="btn-secondary py-1 px-2 text-xs"
+                  title="Log out or switch / register a new user"
                 >
-                  {activeUsers.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} ({u.role})
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E3E8ED] bg-[#FAFBFD] text-xs font-medium text-[#182633]">
-                  <UserIcon className="w-3.5 h-3.5 text-[#167B80]" />
-                  <span>{currentUser.name}</span>
-                  <span className="text-[10px] text-[#64748B] capitalize">({currentUser.role})</span>
-                </div>
-              ))}
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">Log Out</span>
+                </button>
+              </div>
+            )}
           </div>
         </header>
 

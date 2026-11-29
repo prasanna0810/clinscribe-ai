@@ -186,15 +186,11 @@ async def add_dictation(
     report = _get(db, report_id)
     assert_editable(report)
     app_cfg = get_app_settings(db)
-    mode = app_cfg["app_mode"]
     audio_path = ""
     if audio is not None and audio.filename:
         audio_path, _ = await save_audio(audio)
 
-    if engine == "demo_sample":
-        tpl = get_template(db, report.template_key)
-        result = transcription.demo_transcribe(sample=tpl.sample_dictation, duration=duration)
-    elif engine == "manual":
+    if engine == "manual":
         if not text.strip():
             raise HTTPException(422, "Transcript text is empty.")
         result = transcription.TranscriptionResult(text=text.strip(), engine="manual", model="typed", simulated=False)
@@ -203,9 +199,9 @@ async def add_dictation(
             raise HTTPException(422, "The browser did not recognise any speech. Try again or type the dictation.")
         result = transcription.TranscriptionResult(text=text.strip(), engine="browser-speech", model="Web Speech API",
                                                    simulated=False, language=language or "en", duration_sec=duration)
-    elif mode == "local_ai":
+    else:
         if not audio_path:
-            raise HTTPException(422, "Local AI Mode requires an audio recording.")
+            raise HTTPException(422, "An audio recording is required for Whisper transcription.")
         try:
             result = transcription.whisper_transcribe(audio_path, app_cfg["ai"]["whisper_model"],
                                                       language or app_cfg["ai"]["whisper_language"])
@@ -215,10 +211,7 @@ async def add_dictation(
                 simulated=False, audio_path=audio_path, status="failed", duration_sec=duration))
             audit(db, user, "transcript.failed", "report", report.id, str(exc))
             db.commit()
-            raise HTTPException(502, f"{exc} Switch to Demo Mode explicitly in Settings if you want simulated processing.") from exc
-    else:
-        tpl = get_template(db, report.template_key)
-        result = transcription.demo_transcribe(sample=tpl.sample_dictation, duration=duration)
+            raise HTTPException(502, str(exc)) from exc
 
     prev = latest_transcript(report)
     combined = result.text
@@ -313,19 +306,16 @@ def structure_report(report_id: int, body: StructureRequest, db: Session = Depen
 
     tpl = get_template(db, report.template_key)
     app_cfg = get_app_settings(db)
-    if app_cfg["app_mode"] == "local_ai":
-        try:
-            result = structuring.ollama_structure(tr.edited_text, tpl.sections, report.case.department,
-                                                  app_cfg["ai"]["ollama_url"], app_cfg["ai"]["ollama_model"],
-                                                  settings.ollama_timeout)
-        except structuring.StructuringError as exc:
-            audit(db, user, "structure.failed", "report", report.id, str(exc))
-            db.commit()
-            raise HTTPException(502, f"{exc} No simulated output was substituted.") from exc
-    else:
-        result = structuring.rule_structure(tr.edited_text, tpl.sections)
+    try:
+        result = structuring.ollama_structure(tr.edited_text, tpl.sections, report.case.department,
+                                              app_cfg["ai"]["ollama_url"], app_cfg["ai"]["ollama_model"],
+                                              settings.ollama_timeout)
+    except structuring.StructuringError as exc:
+        audit(db, user, "structure.failed", "report", report.id, str(exc))
+        db.commit()
+        raise HTTPException(502, str(exc)) from exc
 
-    source = "rule_structured" if result.simulated else "ai_structured"
+    source = "ai_structured"
     replaced, skipped = [], []
     for sec in report.sections:
         new = (result.sections.get(sec.key) or "").strip()

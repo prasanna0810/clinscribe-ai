@@ -5,6 +5,7 @@ import { api } from '../api'
 import { useApp } from '../context/AppContext'
 import type { Patient, Template } from '../types'
 import { VoiceInput } from './VoiceInput'
+import { VoicePatientCapture } from './VoicePatientCapture'
 
 interface NewReportModalProps {
   open: boolean
@@ -154,51 +155,63 @@ export function NewReportModal({ open, onClose }: NewReportModalProps) {
               ))}
             </select>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5 bg-[#FAFBFD] p-3 rounded border border-[#E3E8ED]">
-              <div className="col-span-2">
-                <VoiceInput
-                  inline
-                  required
-                  label="Patient Full Name"
-                  fieldHint="name"
-                  placeholder="Type or dictate patient name"
-                  value={newPatient.name}
-                  onChange={(val) => setNewPatient({ ...newPatient, name: val })}
-                />
-              </div>
-              <div>
-                <label className="label">Age (Years) *</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={125}
-                  required
-                  className="input text-xs"
-                  value={newPatient.age}
-                  onChange={(e) => setNewPatient({ ...newPatient, age: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="label">Sex *</label>
-                <select
-                  className="input text-xs"
-                  value={newPatient.sex}
-                  onChange={(e) => setNewPatient({ ...newPatient, sex: e.target.value })}
-                >
-                  <option>Male</option>
-                  <option>Female</option>
-                  <option>Other</option>
-                </select>
-              </div>
-              <div className="col-span-2">
-                <VoiceInput
-                  inline
-                  label="Clinical History / Indication (optional)"
-                  fieldHint="clinical_history"
-                  placeholder="Dictate or type clinical history..."
-                  value={newPatient.clinical_history}
-                  onChange={(val) => setNewPatient({ ...newPatient, clinical_history: val })}
-                />
+            <div className="space-y-2.5">
+              <VoicePatientCapture
+                onExtracted={(fields) =>
+                  setNewPatient((prev) => ({
+                    ...prev,
+                    name: fields.name || prev.name,
+                    age: fields.age != null ? String(fields.age) : prev.age,
+                    sex: fields.sex || prev.sex,
+                    referring_clinician: fields.referring_clinician || prev.referring_clinician,
+                    clinical_history: fields.clinical_history || prev.clinical_history,
+                  }))
+                }
+              />
+              <div className="grid grid-cols-2 gap-2.5 bg-[#FAFBFD] p-3 rounded border border-[#E3E8ED]">
+                <div className="col-span-2">
+                  <label className="label">Patient Full Name *</label>
+                  <input
+                    className="input text-xs"
+                    required
+                    placeholder="Enter patient name"
+                    value={newPatient.name}
+                    onChange={(e) => setNewPatient({ ...newPatient, name: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="label">Age (Years) *</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={125}
+                    required
+                    className="input text-xs"
+                    value={newPatient.age}
+                    onChange={(e) => setNewPatient({ ...newPatient, age: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="label">Sex *</label>
+                  <select
+                    className="input text-xs"
+                    value={newPatient.sex}
+                    onChange={(e) => setNewPatient({ ...newPatient, sex: e.target.value })}
+                  >
+                    <option>Male</option>
+                    <option>Female</option>
+                    <option>Other</option>
+                  </select>
+                </div>
+                <div className="col-span-2">
+                  <label className="label">Clinical History / Indication (optional)</label>
+                  <input
+                    className="input text-xs"
+                    placeholder="Clinical history (auto-filled from voice or typed)"
+                    value={newPatient.clinical_history}
+                    onChange={(e) => setNewPatient({ ...newPatient, clinical_history: e.target.value })}
+                  />
+                </div>
               </div>
             </div>
           )}

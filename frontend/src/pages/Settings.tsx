@@ -110,35 +110,8 @@ export function Settings() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                disabled={!isAdmin || !aiStatus.allow_mode_switch}
-                onClick={() => saveSettings({ app_mode: 'demo' })}
-                className={`p-3 rounded border text-left transition-colors ${aiStatus.app_mode === 'demo'
-                    ? 'border-[#167B80] bg-[#E9F4F4]/60'
-                    : 'border-[#E3E8ED] bg-white hover:bg-[#FAFBFD]'
-                  }`}
-              >
-                <div className="text-xs font-semibold text-[#182633]">Demo Mode (Default)</div>
-                <p className="text-[11px] text-[#64748B] mt-1">
-                  Zero-dependency mode using synthetic data, sample transcripts, and deterministic rule structuring. Clearly labelled as simulated.
-                </p>
-              </button>
-              <button
-                type="button"
-                disabled={!isAdmin || !aiStatus.allow_mode_switch}
-                onClick={() => saveSettings({ app_mode: 'local_ai' })}
-                className={`p-3 rounded border text-left transition-colors ${aiStatus.app_mode === 'local_ai'
-                    ? 'border-[#167B80] bg-[#E9F4F4]/60'
-                    : 'border-[#E3E8ED] bg-white hover:bg-[#FAFBFD]'
-                  }`}
-              >
-                <div className="text-xs font-semibold text-[#182633]">Local AI Mode (Whisper + Ollama)</div>
-                <p className="text-[11px] text-[#64748B] mt-1">
-                  Runs real faster-whisper transcription and Ollama Qwen2.5 structuring locally. Errors are shown transparently without silent fallback.
-                </p>
-              </button>
+            <div className="p-3 rounded border border-[#167B80]/30 bg-[#E9F4F4]/50 text-xs text-[#116165]">
+              <strong>Open-Source AI Pipeline Active:</strong> Speech-to-text runs via <strong>faster-whisper</strong> and clinical structuring &amp; single-recording patient voice extraction run via <strong>Ollama ({cfg.ai.ollama_model})</strong>.
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">

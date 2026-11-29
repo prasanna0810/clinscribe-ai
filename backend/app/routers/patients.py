@@ -2,16 +2,20 @@
 from __future__ import annotations
 
 from datetime import datetime
+import os
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import models
+from ..config import settings
 from ..database import get_db
-from ..deps import audit, get_current_user, require_roles
+from ..deps import audit, get_app_settings, get_current_user, require_roles
+from ..services import structuring, transcription
 from ..services.reports import serialize_case
+from .reports import save_audio
 
 router = APIRouter(prefix="/api/patients", tags=["patients"])
 
@@ -113,6 +117,45 @@ def list_patients(
         stmt = stmt.where(models.Patient.id.in_(sub))
     patients = db.scalars(stmt.order_by(models.Patient.updated_at.desc()).limit(limit)).all()
     return [serialize_patient(p) for p in patients]
+
+
+@router.post("/extract-voice")
+async def extract_patient_from_voice(
+    audio: UploadFile | None = File(default=None),
+    text: str = Form(default=""),
+    language: str = Form(default=""),
+    db: Session = Depends(get_db),
+):
+    """Single voice recording -> Whisper transcription -> Ollama Qwen2.5 patient field extraction.
+    Any fields not mentioned in the recording are left empty/null and skipped.
+    """
+    cfg = get_app_settings(db)
+    transcript = text.strip()
+    if audio is not None and audio.filename:
+        path, _ = await save_audio(audio)
+        try:
+            tr = transcription.whisper_transcribe(
+                path, cfg["ai"]["whisper_model"], language or cfg["ai"]["whisper_language"]
+            )
+            transcript = tr.text.strip()
+        except transcription.TranscriptionError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    if not transcript:
+        raise HTTPException(422, "No speech detected in the recording. Please try speaking again.")
+    try:
+        fields = structuring.ollama_extract_patient(
+            transcript, cfg["ai"]["ollama_url"], cfg["ai"]["ollama_model"], settings.ollama_timeout
+        )
+    except structuring.StructuringError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    extracted = [k for k, v in fields.items() if v not in ("", None)]
+    skipped = [k for k, v in fields.items() if v in ("", None)]
+    return {"transcript": transcript, "fields": fields, "extracted_keys": extracted, "skipped_keys": skipped}
 
 
 @router.post("", status_code=201)

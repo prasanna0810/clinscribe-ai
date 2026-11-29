@@ -32,7 +32,7 @@ export function VoiceInput({
   inline = false,
   inputClassName = '',
 }: VoiceInputProps) {
-  const { aiStatus, notify } = useApp()
+  const { notify } = useApp()
   const [state, setState] = useState<'idle' | 'recording' | 'paused' | 'processing'>('idle')
   const [seconds, setSeconds] = useState(0)
   const [insertMode, setInsertMode] = useState<'append' | 'replace'>('append')
@@ -65,7 +65,7 @@ export function VoiceInput({
     }, 1000)
   }
 
-  const applyTranscript = (text: string, simulated: boolean, engine: string) => {
+  const applyTranscript = (text: string, engine: string) => {
     const clean = text.trim()
     if (!clean) return
     if (insertMode === 'replace' || !value.trim()) {
@@ -73,11 +73,7 @@ export function VoiceInput({
     } else {
       onChange(`${value.trim()} ${clean}`, 'dictated')
     }
-    setStatusNote(
-      simulated
-        ? 'Demo Mode: sample transcript inserted (simulated — not live speech recognition).'
-        : `Transcribed via ${engine}.`
-    )
+    setStatusNote(`Transcribed via ${engine}.`)
   }
 
   const startRecording = async () => {
@@ -88,11 +84,6 @@ export function VoiceInput({
     setSeconds(0)
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      // Fallback in Demo Mode if browser lacks microphone API
-      if (aiStatus?.app_mode !== 'local_ai') {
-        await insertDemoSample()
-        return
-      }
       notify('Microphone recording is not supported in this browser.', 'error')
       return
     }
@@ -108,11 +99,7 @@ export function VoiceInput({
       setState('recording')
       startTimer()
     } catch {
-      if (aiStatus?.app_mode !== 'local_ai') {
-        setStatusNote('Microphone unavailable — you can use the Demo sample button or type manually.')
-      } else {
-        notify('Microphone permission denied. Allow microphone access or type manually.', 'error')
-      }
+      notify('Microphone permission denied. Allow microphone access or type manually.', 'error')
     }
   }
 
@@ -159,7 +146,7 @@ export function VoiceInput({
       form.append('duration', String(duration))
       try {
         const res = await api.transcribeField(form)
-        applyTranscript(res.text, res.simulated, res.engine)
+        applyTranscript(res.text, res.engine)
       } catch (err: any) {
         notify(err?.message || 'Transcription failed', 'error')
       } finally {
@@ -168,20 +155,6 @@ export function VoiceInput({
       }
     }
     rec.stop()
-  }
-
-  const insertDemoSample = async () => {
-    setState('processing')
-    const form = new FormData()
-    form.append('field_hint', fieldHint)
-    try {
-      const res = await api.transcribeField(form)
-      applyTranscript(res.text, res.simulated, res.engine)
-    } catch (err: any) {
-      notify(err?.message || 'Could not load demo sample', 'error')
-    } finally {
-      setState('idle')
-    }
   }
 
   const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
@@ -261,26 +234,14 @@ export function VoiceInput({
             )}
 
             {state === 'idle' && (
-              <>
-                <button
-                  type="button"
-                  onClick={startRecording}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded border border-[#167B80]/30 bg-[#E9F4F4] text-[#116165] hover:bg-[#d8ecec]"
-                  title="Dictate into this field"
-                >
-                  <Mic className="w-3 h-3" /> Dictate
-                </button>
-                {aiStatus?.app_mode !== 'local_ai' && !compact && (
-                  <button
-                    type="button"
-                    onClick={insertDemoSample}
-                    className="text-[11px] px-2 py-0.5 rounded border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                    title="Insert simulated sample dictation (Demo Mode)"
-                  >
-                    Demo sample
-                  </button>
-                )}
-              </>
+              <button
+                type="button"
+                onClick={startRecording}
+                className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded border border-[#167B80]/30 bg-[#E9F4F4] text-[#116165] hover:bg-[#d8ecec]"
+                title="Dictate into this field"
+              >
+                <Mic className="w-3 h-3" /> Dictate
+              </button>
             )}
 
             {(state === 'recording' || state === 'paused') && (

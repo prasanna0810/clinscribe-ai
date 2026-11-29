@@ -70,22 +70,15 @@ def _merge(base: dict, override: dict) -> dict:
 def get_app_settings(db: Session) -> dict:
     row = db.get(models.AppSetting, "app")
     merged = _merge(DEFAULT_APP_SETTINGS, row.value if row else {})
-    merged["app_mode"] = merged.get("app_mode", settings.app_mode) if settings.allow_mode_switch else settings.app_mode
-    if merged["app_mode"] not in {"demo", "local_ai"}:
-        merged["app_mode"] = "demo"
-    merged["allow_mode_switch"] = settings.allow_mode_switch
+    merged["app_mode"] = "local_ai"
+    merged["allow_mode_switch"] = False
     return merged
 
 
 def save_app_settings(db: Session, patch: dict) -> dict:
     row = db.get(models.AppSetting, "app")
     current = row.value if row else {}
-    patch = {k: v for k, v in patch.items() if k in DEFAULT_APP_SETTINGS or k == "app_mode"}
-    if "app_mode" in patch:
-        if not settings.allow_mode_switch:
-            raise HTTPException(403, "Mode switching is disabled on this deployment (public demo runs in Demo Mode).")
-        if patch["app_mode"] not in {"demo", "local_ai"}:
-            raise HTTPException(422, "app_mode must be 'demo' or 'local_ai'.")
+    patch = {k: v for k, v in patch.items() if k in DEFAULT_APP_SETTINGS}
     new_value = _merge(current, patch)
     if row:
         row.value = new_value

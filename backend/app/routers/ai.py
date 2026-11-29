@@ -39,8 +39,8 @@ def ai_status(db: Session = Depends(get_db)):
     cfg = get_app_settings(db)
     whisper_ok, whisper_msg = transcription.whisper_available()
     status = {
-        "app_mode": cfg["app_mode"],
-        "allow_mode_switch": cfg["allow_mode_switch"],
+        "app_mode": "local_ai",
+        "allow_mode_switch": False,
         "whisper": {
             "engine": "faster-whisper", "installed": whisper_ok, "message": whisper_msg,
             "model": cfg["ai"]["whisper_model"], "loaded": transcription.whisper_loaded(cfg["ai"]["whisper_model"]),
@@ -49,8 +49,8 @@ def ai_status(db: Session = Depends(get_db)):
         },
         "ollama": {"url": cfg["ai"]["ollama_url"], "model": cfg["ai"]["ollama_model"],
                    **ollama_status(cfg["ai"]["ollama_url"], cfg["ai"]["ollama_model"])},
-        "structuring_engine": "Ollama LLM" if cfg["app_mode"] == "local_ai" else "Rule-based demo structurer (simulated, not AI)",
-        "transcription_engine": "faster-whisper" if cfg["app_mode"] == "local_ai" else "Demo sample transcripts (simulated)",
+        "structuring_engine": f"Ollama ({cfg['ai']['ollama_model']})",
+        "transcription_engine": f"faster-whisper ({cfg['ai']['whisper_model']})",
         "database": "PostgreSQL" if settings.database_url.startswith("postgresql") else "SQLite",
         "checked_at": datetime.utcnow().isoformat(),
         "languages": [{"code": "auto", "label": "Auto-detect"}, {"code": "en", "label": "English"},
@@ -70,17 +70,15 @@ async def transcribe_field(
     duration: float = Form(default=0.0),
     db: Session = Depends(get_db),
 ):
-    """Stateless transcription for field-level VoiceInput and the voice assistant."""
+    """Stateless faster-whisper transcription for field-level VoiceInput."""
     cfg = get_app_settings(db)
-    if cfg["app_mode"] != "local_ai":
-        return transcription.demo_transcribe(field_hint, duration=duration).__dict__
     if audio is None:
-        raise HTTPException(422, "Audio is required in Local AI Mode.")
+        raise HTTPException(422, "Audio recording is required for transcription.")
     path, _ = await save_audio(audio)
     try:
         result = transcription.whisper_transcribe(path, cfg["ai"]["whisper_model"], language or cfg["ai"]["whisper_language"])
     except transcription.TranscriptionError as exc:
-        raise HTTPException(502, f"{exc} Switch to Demo Mode explicitly if you want simulated processing.") from exc
+        raise HTTPException(502, str(exc)) from exc
     finally:
         try:
             os.remove(path)  # field-level audio is not retained

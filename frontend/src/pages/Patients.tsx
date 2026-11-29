@@ -4,6 +4,7 @@ import { Edit3, FilePlus2, Mic, Plus, Search, UserPlus, X } from 'lucide-react'
 import { api, ApiError } from '../api'
 import { StatusBadge } from '../components/StatusBadge'
 import { VoiceInput } from '../components/VoiceInput'
+import { VoicePatientCapture } from '../components/VoicePatientCapture'
 import { useApp } from '../context/AppContext'
 import type { Patient, Template } from '../types'
 
@@ -505,19 +506,29 @@ export function Patients() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-[11px] text-[#64748B]">
-              Do not enter real patient information in this prototype. Both voice dictation and manual typing are supported.
-            </p>
+            <VoicePatientCapture
+              onExtracted={(fields) =>
+                setRegForm((prev) => ({
+                  ...prev,
+                  name: fields.name || prev.name,
+                  age: fields.age != null ? String(fields.age) : prev.age,
+                  sex: fields.sex || prev.sex,
+                  dob: fields.dob || prev.dob,
+                  phone: fields.phone || prev.phone,
+                  referring_clinician: fields.referring_clinician || prev.referring_clinician,
+                  address: fields.address || prev.address,
+                  clinical_history: fields.clinical_history || prev.clinical_history,
+                }))
+              }
+            />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="sm:col-span-2">
-                <VoiceInput
-                  inline
-                  required
-                  label="Full Name"
-                  fieldHint="name"
+                <label className="label">Full Name *</label>
+                <input
+                  className="input text-xs"
                   value={regForm.name}
-                  onChange={(val) => setRegForm({ ...regForm, name: val })}
-                  placeholder="Type or dictate patient full name"
+                  onChange={(e) => setRegForm({ ...regForm, name: e.target.value })}
+                  placeholder="Patient full name"
                 />
               </div>
               <div>
@@ -552,38 +563,43 @@ export function Patients() {
                   onChange={(e) => setRegForm({ ...regForm, dob: e.target.value })}
                 />
               </div>
-              <VoiceInput
-                inline
-                label="Phone"
-                fieldHint="phone"
-                value={regForm.phone}
-                onChange={(val) => setRegForm({ ...regForm, phone: val })}
-                placeholder="+91-..."
-              />
-              <VoiceInput
-                inline
-                label="Referring Clinician"
-                fieldHint="referring_clinician"
-                value={regForm.referring_clinician}
-                onChange={(val) => setRegForm({ ...regForm, referring_clinician: val })}
-                placeholder="Dr. ..."
-              />
-              <VoiceInput
-                inline
-                label="City / Address"
-                fieldHint="address"
-                value={regForm.address}
-                onChange={(val) => setRegForm({ ...regForm, address: val })}
+              <div>
+                <label className="label">Phone</label>
+                <input
+                  className="input text-xs"
+                  value={regForm.phone}
+                  onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
+                  placeholder="+91-..."
+                />
+              </div>
+              <div>
+                <label className="label">Referring Clinician</label>
+                <input
+                  className="input text-xs"
+                  value={regForm.referring_clinician}
+                  onChange={(e) => setRegForm({ ...regForm, referring_clinician: e.target.value })}
+                  placeholder="Dr. ..."
+                />
+              </div>
+              <div>
+                <label className="label">City / Address</label>
+                <input
+                  className="input text-xs"
+                  value={regForm.address}
+                  onChange={(e) => setRegForm({ ...regForm, address: e.target.value })}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="label">Clinical History</label>
+              <textarea
+                className="input text-xs leading-relaxed"
+                rows={3}
+                value={regForm.clinical_history}
+                onChange={(e) => setRegForm({ ...regForm, clinical_history: e.target.value })}
+                placeholder="Clinical history (auto-filled from voice recording or typed manually)..."
               />
             </div>
-            <VoiceInput
-              label="Clinical History"
-              fieldHint="clinical_history"
-              value={regForm.clinical_history}
-              onChange={(val) => setRegForm({ ...regForm, clinical_history: val })}
-              placeholder="Dictate or type clinical history..."
-              rows={3}
-            />
 
             {duplicateWarning && (
               <div className="p-2.5 rounded border border-amber-200 bg-amber-50 text-xs text-amber-900 space-y-2">

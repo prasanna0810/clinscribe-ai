@@ -1,24 +1,17 @@
-"""Transcript -> structured report.
+"""Clinical structuring & patient extraction using Ollama (Qwen2.5 Instruct).
 
-Two engines:
-* ``rule``   - deterministic, offline sentence router used in Demo Mode. It
-               never rewrites wording: every sentence is copied verbatim into
-               the best matching section. It is labelled as simulated (not AI).
-* ``ollama`` - real LLM inference (Qwen2.5 Instruct by default) returning JSON
-               validated with Pydantic. Errors are raised, never masked.
+All outputs are structured JSON validated with Pydantic. Errors are raised
+transparently — never masked with simulated output.
 """
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass, field
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
-from .text_utils import find_hedges, split_sentences
-
-HEADER_PUNCT = re.compile(r"^\s*[:,\-–—.]\s*")
+from .text_utils import find_hedges
 
 
 @dataclass
@@ -26,91 +19,30 @@ class StructuredResult:
     sections: dict[str, str]
     uncertain_statements: list[str] = field(default_factory=list)
     missing_information: list[str] = field(default_factory=list)
-    engine: str = "rule-based"
+    engine: str = "ollama"
     model: str = ""
-    simulated: bool = True
+    simulated: bool = False
 
 
 class StructuringError(RuntimeError):
     pass
 
 
-def _detect_header(sentence: str, sections: list[dict]) -> tuple[str | None, str]:
-    """If the sentence starts with a spoken section header, return (key, remainder)."""
-    lowered = sentence.lower().strip()
-    best: tuple[int, str, str] | None = None
-    for sec in sections:
-        for alias in sec.get("aliases", []):
-            alias = alias.lower()
-            if not lowered.startswith(alias):
-                continue
-            rest = sentence.strip()[len(alias):]
-            # a header must be followed by punctuation or be the whole sentence
-            if rest.strip() in {"", ".", ":"} or HEADER_PUNCT.match(rest):
-                if best is None or len(alias) > best[0]:
-                    best = (len(alias), sec["key"], HEADER_PUNCT.sub("", rest, count=1).strip())
-    if best:
-        return best[1], best[2]
-    return None, sentence
-
-
-def _keyword_score(sentence: str, sec: dict) -> int:
-    lowered = f" {sentence.lower()} "
-    return sum(1 for kw in sec.get("keywords", []) if kw.lower() in lowered)
-
-
-def _classify(sentence: str, sections: list[dict]) -> str:
-    candidates = [s for s in sections if s["group"] != "synoptic"]
-    scored = [(_keyword_score(sentence, s), s) for s in candidates]
-    scored = [x for x in scored if x[0] > 0]
-    if scored:
-        top = max(score for score, _ in scored)
-        best = [s for score, s in scored if score == top]
-        # prefer findings sections on ties so findings are not lost in header sections
-        best.sort(key=lambda s: 0 if s["group"] == "findings" else 1)
-        return best[0]["key"]
-    findings = [s for s in candidates if s["key"] == "other_findings"] or [s for s in candidates if s["group"] == "findings"]
-    return findings[0]["key"] if findings else candidates[0]["key"]
-
-
-def rule_structure(transcript: str, sections: list[dict]) -> StructuredResult:
-    by_key = {s["key"]: s for s in sections}
-    buckets: dict[str, list[str]] = {s["key"]: [] for s in sections}
-    current: str | None = None
-    for sentence in split_sentences(transcript):
-        header, remainder = _detect_header(sentence, sections)
-        if header:
-            if header == "other_findings" and not remainder:
-                current = None
-                continue
-            current = header if by_key[header]["sticky"] else None
-            if remainder:
-                if not remainder.endswith((".", "?", "!")):
-                    remainder += "."
-                target = header
-                if header == "other_findings":  # generic "Findings:" header -> route by content
-                    target = _classify(remainder, sections)
-                buckets[target].append(remainder[0].upper() + remainder[1:])
-            continue
-        target = current or _classify(sentence, sections)
-        buckets[target].append(sentence)
-
-    result = {k: " ".join(v).strip() for k, v in buckets.items()}
-    missing = [by_key[k]["title"] for k, v in result.items() if by_key[k]["required"] and not v]
-    return StructuredResult(
-        sections=result,
-        uncertain_statements=find_hedges(transcript),
-        missing_information=missing,
-        engine="rule-based demo structurer",
-        model="deterministic",
-        simulated=True,
-    )
-
-
 class LLMReport(BaseModel):
     sections: dict[str, str] = Field(default_factory=dict)
     uncertain_statements: list[str] = Field(default_factory=list)
     missing_information: list[str] = Field(default_factory=list)
+
+
+class ExtractedPatient(BaseModel):
+    name: str = ""
+    age: int | None = None
+    sex: str = ""
+    dob: str = ""
+    phone: str = ""
+    referring_clinician: str = ""
+    address: str = ""
+    clinical_history: str = ""
 
 
 SYSTEM_PROMPT = """You are a clinical documentation assistant for {department} reporting.
@@ -124,22 +56,24 @@ You convert a specialist's dictated transcript into a structured report. Rules:
 Return ONLY JSON of the form:
 {{"sections": {{{keys}}}, "uncertain_statements": [], "missing_information": []}}"""
 
+PATIENT_EXTRACT_PROMPT = """You extract patient registration fields from a spoken clinical registration transcript.
+Rules:
+- Extract ONLY information explicitly stated in the transcript.
+- If a field is NOT mentioned, leave it as "" (or null for age). NEVER guess or invent any field.
+- Normalize sex to "Male", "Female", or "Other" only if explicitly stated; otherwise "".
+- Format dob as YYYY-MM-DD only if a full date of birth is stated; otherwise "".
+- Put symptoms, complaints, or medical background into clinical_history.
+Return ONLY JSON with keys:
+{"name": "", "age": null, "sex": "", "dob": "", "phone": "", "referring_clinician": "", "address": "", "clinical_history": ""}"""
 
-def ollama_structure(transcript: str, sections: list[dict], department: str, base_url: str, model: str,
-                     timeout: float = 120.0) -> StructuredResult:
-    keys = ", ".join(f'"{s["key"]}": ""' for s in sections)
-    section_guide = "\n".join(
-        f'- {s["key"]}: {s["title"]}{" (required)" if s["required"] else ""}' for s in sections
-    )
+
+def _ollama_json(messages: list[dict], base_url: str, model: str, timeout: float) -> dict:
     payload = {
         "model": model,
         "format": "json",
         "stream": False,
         "options": {"temperature": 0.0},
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT.format(department=department, keys=keys)},
-            {"role": "user", "content": f"Sections:\n{section_guide}\n\nTranscript:\n{transcript}"},
-        ],
+        "messages": messages,
     }
     try:
         resp = httpx.post(f"{base_url.rstrip('/')}/api/chat", json=payload, timeout=timeout)
@@ -151,15 +85,82 @@ def ollama_structure(transcript: str, sections: list[dict], department: str, bas
         raise StructuringError(f"Ollama returned HTTP {resp.status_code}")
     try:
         content = resp.json()["message"]["content"]
-        parsed = LLMReport.model_validate(json.loads(content))
-    except (KeyError, json.JSONDecodeError, ValidationError) as exc:
-        raise StructuringError("The language model returned output that failed schema validation.") from exc
+        return json.loads(content)
+    except (KeyError, json.JSONDecodeError) as exc:
+        raise StructuringError("The language model returned invalid JSON.") from exc
+
+
+def ollama_structure(
+    transcript: str,
+    sections: list[dict],
+    department: str,
+    base_url: str,
+    model: str,
+    timeout: float = 120.0,
+) -> StructuredResult:
+    keys = ", ".join(f'"{s["key"]}": ""' for s in sections)
+    section_guide = "\n".join(
+        f'- {s["key"]}: {s["title"]}{" (required)" if s["required"] else ""}' for s in sections
+    )
+    raw = _ollama_json(
+        [
+            {"role": "system", "content": SYSTEM_PROMPT.format(department=department, keys=keys)},
+            {"role": "user", "content": f"Sections:\n{section_guide}\n\nTranscript:\n{transcript}"},
+        ],
+        base_url=base_url,
+        model=model,
+        timeout=timeout,
+    )
+    try:
+        parsed = LLMReport.model_validate(raw)
+    except ValidationError as exc:
+        raise StructuringError("The language model output failed schema validation.") from exc
 
     valid_keys = {s["key"] for s in sections}
     clean = {k: (parsed.sections.get(k) or "").strip() for k in valid_keys}
     by_key = {s["key"]: s for s in sections}
-    missing = parsed.missing_information or [by_key[k]["title"] for k in valid_keys if by_key[k]["required"] and not clean[k]]
-    # Deterministic hedge detection supplements the model's own list
+    missing = parsed.missing_information or [
+        by_key[k]["title"] for k in valid_keys if by_key[k]["required"] and not clean[k]
+    ]
     uncertain = list(dict.fromkeys([*parsed.uncertain_statements, *find_hedges(transcript)]))
-    return StructuredResult(sections=clean, uncertain_statements=uncertain, missing_information=missing,
-                            engine="ollama", model=model, simulated=False)
+    return StructuredResult(
+        sections=clean,
+        uncertain_statements=uncertain,
+        missing_information=missing,
+        engine="ollama",
+        model=model,
+        simulated=False,
+    )
+
+
+def ollama_extract_patient(
+    transcript: str,
+    base_url: str,
+    model: str,
+    timeout: float = 120.0,
+) -> dict:
+    raw = _ollama_json(
+        [
+            {"role": "system", "content": PATIENT_EXTRACT_PROMPT},
+            {"role": "user", "content": f"Transcript:\n{transcript}"},
+        ],
+        base_url=base_url,
+        model=model,
+        timeout=timeout,
+    )
+    # Coerce string age if the LLM returns e.g. "54" or ""
+    if isinstance(raw.get("age"), str):
+        digits = "".join(ch for ch in raw["age"] if ch.isdigit())
+        raw["age"] = int(digits) if digits else None
+    try:
+        parsed = ExtractedPatient.model_validate(raw)
+    except ValidationError as exc:
+        raise StructuringError("Patient extraction output failed schema validation.") from exc
+
+    data = parsed.model_dump()
+    if data["sex"]:
+        s = data["sex"].strip().capitalize()
+        data["sex"] = s if s in {"Male", "Female", "Other"} else ""
+    if data["age"] is not None and not (0 <= data["age"] <= 125):
+        data["age"] = None
+    return data

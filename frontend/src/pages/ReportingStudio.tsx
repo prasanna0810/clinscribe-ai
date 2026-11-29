@@ -153,7 +153,7 @@ export function ReportingStudio() {
     secRef.current = 0
     setRecSeconds(0)
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      notify('Microphone API unavailable in this browser. Use Demo Dictation or type below.', 'warning')
+      notify('Microphone API unavailable in this browser. Type your findings below.', 'warning')
       return
     }
     try {
@@ -167,7 +167,7 @@ export function ReportingStudio() {
       setRecState('recording')
       startTimer()
     } catch {
-      notify('Microphone permission denied. Use Load Demo Dictation or type manually.', 'warning')
+      notify('Microphone permission denied. Allow microphone access or type manually.', 'warning')
     }
   }
 
@@ -215,12 +215,7 @@ export function ReportingStudio() {
         const updated = await api.addDictation(report.id, form)
         hydrateReport(updated)
         const latest = updated.transcripts[updated.transcripts.length - 1]
-        notify(
-          latest?.simulated
-            ? 'Demo Mode: sample transcript loaded (simulated — not live audio analysis).'
-            : `Transcribed via ${latest?.engine}`,
-          latest?.simulated ? 'warning' : 'success'
-        )
+        notify(`Transcribed via ${latest?.engine || 'faster-whisper'}`, 'success')
       } catch (e: any) {
         notify(e.message || 'Transcription failed', 'error')
       } finally {
@@ -229,24 +224,6 @@ export function ReportingStudio() {
       }
     }
     rec.stop()
-  }
-
-  const loadDemoDictation = async () => {
-    if (!report || !report.editable) return
-    setRecState('processing')
-    const form = new FormData()
-    form.append('engine', 'demo_sample')
-    form.append('duration', '38')
-    form.append('append', 'false')
-    try {
-      const updated = await api.addDictation(report.id, form)
-      hydrateReport(updated)
-      notify('Loaded synthetic sample dictation (Demo Mode — clearly labelled as simulated).', 'info')
-    } catch (e: any) {
-      notify(e.message, 'error')
-    } finally {
-      setRecState('idle')
-    }
   }
 
   // ---- Save, Structure, Validate, Submit ----
@@ -528,32 +505,19 @@ export function ReportingStudio() {
                   <div>
                     <h2 className="text-sm font-semibold text-[#182633]">Voice Dictation & Transcript</h2>
                     <p className="text-[11px] text-[#64748B]">
-                      {aiStatus?.app_mode === 'local_ai'
-                        ? `Local AI Mode: audio is transcribed by faster-whisper (${aiStatus.whisper.model}).`
-                        : 'Demo Mode: audio capture works locally; sample dictation is clearly labelled as simulated.'}
+                      Audio is transcribed via faster-whisper ({aiStatus?.whisper.model || 'small'}) and structured via Ollama ({aiStatus?.ollama.model || 'qwen2.5:3b-instruct'}).
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {recState === 'idle' && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={!report.editable}
-                          onClick={startRecording}
-                          className="btn-primary"
-                        >
-                          <Mic className="w-3.5 h-3.5" /> Start Dictation
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!report.editable}
-                          onClick={loadDemoDictation}
-                          className="btn-secondary"
-                          title="Load synthetic template dictation to test structuring & validation"
-                        >
-                          Load Demo Dictation
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        disabled={!report.editable}
+                        onClick={startRecording}
+                        className="btn-primary"
+                      >
+                        <Mic className="w-3.5 h-3.5" /> Start Dictation
+                      </button>
                     )}
                     {(recState === 'recording' || recState === 'paused') && (
                       <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-red-200 bg-red-50 text-red-700 text-xs font-medium">
@@ -758,20 +722,20 @@ export function ReportingStudio() {
               <span className="text-xs font-semibold text-[#182633]">AI & Processing Status</span>
               <span
                 className={`badge text-[10px] ${
-                  aiStatus?.app_mode === 'local_ai'
+                  aiStatus?.local_ai_ready
                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                     : 'bg-amber-50 text-amber-800 border-amber-200'
                 }`}
               >
-                {aiStatus?.app_mode === 'local_ai' ? 'Local AI Mode' : 'Demo Mode'}
+                {aiStatus?.local_ai_ready ? 'AI Ready' : 'Check AI Setup'}
               </span>
             </div>
             <div className="text-[11px] text-[#64748B] space-y-1">
               <div>
-                <span className="font-medium text-[#334155]">Speech:</span> {aiStatus?.transcription_engine || 'Demo'}
+                <span className="font-medium text-[#334155]">Speech:</span> {aiStatus?.transcription_engine || 'faster-whisper'}
               </div>
               <div>
-                <span className="font-medium text-[#334155]">Structuring:</span> {aiStatus?.structuring_engine || 'Rule-based'}
+                <span className="font-medium text-[#334155]">Structuring:</span> {aiStatus?.structuring_engine || 'Ollama Qwen2.5'}
               </div>
               <div>
                 <span className="font-medium text-[#334155]">Validation:</span> Deterministic Python rules

@@ -71,6 +71,22 @@ export const api = {
   listPatients: (params: { q?: string; department?: string; date_from?: string; date_to?: string } = {}) =>
     request<Patient[]>(`/api/patients${qs(params)}`),
   getPatient: (id: number) => request<Patient>(`/api/patients/${id}`),
+  extractPatientVoice: (form: FormData) =>
+    request<{
+      transcript: string
+      fields: {
+        name: string
+        age: number | null
+        sex: string
+        dob: string
+        phone: string
+        referring_clinician: string
+        address: string
+        clinical_history: string
+      }
+      extracted_keys: string[]
+      skipped_keys: string[]
+    }>('/api/patients/extract-voice', { method: 'POST', body: form }),
   createPatient: (body: Record<string, unknown>) =>
     request<Patient>('/api/patients', { method: 'POST', body: JSON.stringify(body) }),
   updatePatient: (id: number, body: Record<string, unknown>) =>

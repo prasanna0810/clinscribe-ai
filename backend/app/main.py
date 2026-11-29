@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import settings
 from .database import SessionLocal, init_db
 from .routers import admin, ai, analytics, cases, patients, reports
-from .seed import seed_core_data, seed_demo_data
+from .seed import seed_core_data
 
 
 @asynccontextmanager
@@ -21,8 +21,6 @@ async def lifespan(_app: FastAPI):
     init_db()
     with SessionLocal() as db:
         seed_core_data(db)
-        if settings.seed_demo_data:
-            seed_demo_data(db)
     yield
 
 

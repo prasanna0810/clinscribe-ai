@@ -6,25 +6,26 @@ RUN npm ci --no-audit --no-fund || npm install --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-# Stage 2: Python FastAPI runtime serving API + built SPA
+# Stage 2: Python FastAPI runtime with faster-whisper + built SPA
 FROM python:3.12-slim AS runtime
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    APP_MODE=demo \
     PORT=8000 \
     DATA_DIR=/app/data \
-    STATIC_DIR=/app/static
-
-ARG INSTALL_AI=false
+    STATIC_DIR=/app/static \
+    WHISPER_MODEL=small \
+    WHISPER_DEVICE=cpu \
+    WHISPER_COMPUTE_TYPE=int8 \
+    WHISPER_MODEL_DIR=/app/data/whisper \
+    WHISPER_ALLOW_DOWNLOAD=true
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt backend/requirements-ai.txt ./
-RUN pip install --no-cache-dir -r requirements.txt \
-    && if [ "$INSTALL_AI" = "true" ]; then pip install --no-cache-dir -r requirements-ai.txt; fi
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-ai.txt
 
 COPY backend/app ./app
 COPY --from=frontend-build /frontend/dist ./static

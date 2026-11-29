@@ -126,13 +126,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <span className="text-[#64748B] font-medium">AI Engine</span>
           <span
             className={`badge text-[10px] ${
-              aiStatus?.app_mode === 'local_ai'
+              aiStatus?.local_ai_ready
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                 : 'bg-amber-50 text-amber-800 border-amber-200'
             }`}
           >
             <Activity className="w-2.5 h-2.5" />
-            {aiStatus?.app_mode === 'local_ai' ? 'Local AI' : 'Demo Mode'}
+            {aiStatus?.local_ai_ready ? 'Whisper + Qwen' : 'AI Connecting'}
           </span>
         </div>
         <div className="text-[10px] text-[#64748B] leading-snug flex items-start gap-1.5">

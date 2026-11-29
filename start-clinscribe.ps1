@@ -1,4 +1,4 @@
-﻿# ClinScribe AI — One-Click Launcher (Ollama + Qwen2.5 + Whisper + Docker)
+# ClinScribe AI — One-Click Launcher (Ollama + Qwen2.5 + Whisper + Docker)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
@@ -46,9 +46,9 @@ if ($ollamaUp -and (Test-Path $ollamaExe)) {
     }
 }
 
-# 3. Start ClinScribe Docker container with Local AI (Whisper + Ollama Qwen2.5)
-Write-Host "[..] Starting ClinScribe AI container (Docker + Local AI)..." -ForegroundColor Yellow
-docker compose -f docker-compose.yml -f docker-compose.local-ai.yml up --build -d
+# 3. Start ClinScribe Docker container (Whisper + Ollama Qwen2.5)
+Write-Host "[..] Starting ClinScribe AI container (Docker)..." -ForegroundColor Yellow
+docker compose up --build -d
 
 # 4. Wait for health check and open browser
 Write-Host "[..] Waiting for http://localhost:3000 ..." -ForegroundColor Yellow

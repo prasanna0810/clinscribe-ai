@@ -79,15 +79,15 @@ export function LandingPage() {
           {aiStatus && (
             <span
               className={`badge text-[11px] hidden sm:inline-flex ${
-                aiStatus.app_mode === 'local_ai'
+                aiStatus.local_ai_ready
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                   : 'bg-amber-50 text-amber-800 border-amber-200'
               }`}
             >
               <Activity className="w-3 h-3" />
-              {aiStatus.app_mode === 'local_ai'
-                ? `Local AI (${aiStatus.ollama.model} + Whisper)`
-                : 'Demo Mode'}
+              {aiStatus.local_ai_ready
+                ? `${aiStatus.ollama.model} + faster-whisper`
+                : 'Checking AI Models...'}
             </span>
           )}
           <button type="button" onClick={handleEnter} className="btn-primary py-1.5 px-3.5 text-xs">

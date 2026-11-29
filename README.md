@@ -1,3 +1,12 @@
+---
+title: ClinScribe AI
+emoji: 🩺
+colorFrom: teal
+colorTo: blue
+sdk: docker
+app_port: 7860
+---
+
 # ClinScribe AI
 
 **Clinical Voice Documentation & Structured Reporting Prototype for Radiology and Pathology Departments**

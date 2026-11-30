@@ -16,10 +16,13 @@ if [ "${EMBEDDED_OLLAMA:-false}" = "true" ] && command -v ollama >/dev/null 2>&1
       fi
       sleep 1
     done
-    MODEL="${OLLAMA_MODEL:-qwen2.5:3b-instruct}"
+    MODEL="${OLLAMA_MODEL:-qwen2.5:1.5b-instruct}"
     echo "[ClinScribe] Ensuring Ollama model ${MODEL} is pulled..."
     ollama pull "${MODEL}" >/tmp/ollama-pull.log 2>&1 || true
-    echo "[ClinScribe] Ollama model ${MODEL} ready."
+    # Pre-load model into memory so the first user request does not hit ReadTimeout
+    curl -fsS -X POST http://127.0.0.1:11434/api/generate \
+      -d "{\"model\":\"${MODEL}\",\"prompt\":\"\",\"keep_alive\":\"30m\"}" >/dev/null 2>&1 || true
+    echo "[ClinScribe] Ollama model ${MODEL} ready and warm."
   ) &
 fi
 

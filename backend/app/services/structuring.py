@@ -72,7 +72,8 @@ def _ollama_json(messages: list[dict], base_url: str, model: str, timeout: float
         "model": model,
         "format": "json",
         "stream": False,
-        "options": {"temperature": 0.0},
+        "keep_alive": "30m",
+        "options": {"temperature": 0.0, "num_predict": 768, "num_ctx": 2048},
         "messages": messages,
     }
     try:

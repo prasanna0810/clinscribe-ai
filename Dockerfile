@@ -10,6 +10,14 @@ RUN npm run build
 FROM python:3.12-slim AS runtime
 WORKDIR /app
 
+# Install system packages & Ollama first so ENV/code changes never re-download Ollama
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates zstd \
+    && curl -fsSL https://ollama.com/install.sh | sh \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY backend/requirements.txt backend/requirements-ai.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-ai.txt
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=7860 \
@@ -26,13 +34,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     WHISPER_COMPUTE_TYPE=int8 \
     WHISPER_MODEL_DIR=/app/data/whisper \
     WHISPER_ALLOW_DOWNLOAD=true
-
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates zstd \
-    && curl -fsSL https://ollama.com/install.sh | sh \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY backend/requirements.txt backend/requirements-ai.txt ./
-RUN pip install --no-cache-dir -r requirements.txt -r requirements-ai.txt
 
 COPY backend/app ./app
 COPY --from=frontend-build /frontend/dist ./static

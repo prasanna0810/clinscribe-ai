@@ -9,8 +9,9 @@ services:
       PORT: "8000"
       EMBEDDED_OLLAMA: "true"
       OLLAMA_URL: http://127.0.0.1:11434
-      OLLAMA_MODEL: qwen2.5:3b-instruct
-      WHISPER_MODEL: small
+      OLLAMA_MODEL: qwen2.5:1.5b-instruct
+      OLLAMA_TIMEOUT: "300"
+      WHISPER_MODEL: base
       WHISPER_DEVICE: cpu
       WHISPER_COMPUTE_TYPE: int8
       WHISPER_MODEL_DIR: /app/data/whisper
